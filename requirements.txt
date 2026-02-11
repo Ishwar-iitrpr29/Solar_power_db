@@ -1,0 +1,38 @@
+# Solar Power Database - Python Backend Dependencies
+# Install: pip install -r requirements.txt
+
+# Core
+python-dotenv==1.0.0          # Environment variable management
+pydantic==2.5.0               # Data validation and parsing
+
+# Growatt API
+requests==2.31.0              # HTTP client
+httpx==0.25.2                 # Alternative async HTTP client (optional)
+
+# Database - Prisma
+prisma==0.12.0                # Prisma Python client (compatible with 5.7.1)
+
+# PostgreSQL
+psycopg2-binary==2.9.9        # PostgreSQL adapter for Python
+asyncpg==0.29.0               # Async PostgreSQL client
+
+# Scheduling
+apscheduler==3.10.4           # Advanced job scheduling
+
+# Logging
+python-json-logger==2.0.7     # JSON structured logging (optional)
+
+# Development (optional)
+pytest==7.4.3                 # Testing framework
+pytest-cov==4.1.0             # Test coverage
+black==23.12.0                # Code formatter
+flake8==6.1.0                 # Linter
+mypy==1.7.1                   # Type checker
+
+# CLI tools
+click==8.1.7                  # CLI framework
+typer==0.9.0                  # Modern CLI (alternative to click)
+
+# Utilities
+pytz==2023.3                  # Timezone support
+python-dateutil==2.8.2        # Date utilities

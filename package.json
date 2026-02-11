@@ -1,0 +1,60 @@
+{
+  "name": "solar_power_db",
+  "version": "1.0.0",
+  "description": "Solar Power Database - Growatt API integration with TimescaleDB",
+  "main": "src/main.py",
+  "author": "Solar Power DB Team",
+  "license": "MIT",
+  "engines": {
+    "node": ">=16.0.0",
+    "python": ">=3.10.0"
+  },
+  "scripts": {
+    "start": "python src/main.py",
+    "dev": "python src/main.py",
+    "backend": "python src/main.py",
+    "backend:watch": "python src/main.py",
+    "studio": "prisma studio",
+    "db:view": "prisma studio",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:deploy": "prisma migrate deploy",
+    "prisma:reset": "prisma migrate reset --force",
+    "prisma:seed": "node prisma/seed.js",
+    "db:push": "prisma db push",
+    "db:pull": "prisma db pull",
+    "format": "prisma format",
+    "setup": "npm install && prisma generate && prisma migrate deploy",
+    "setup:timescaledb": "node setup-timescaledb.js",
+    "help": "npm run --list"
+  },
+  "prisma": {
+    "seed": "node prisma/seed.js"
+  },
+  "keywords": [
+    "solar",
+    "growatt",
+    "timescaledb",
+    "prisma",
+    "postgresql",
+    "inverter",
+    "energy",
+    "iot",
+    "timeseries"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yourusername/solar_power_db"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.16.0",
+    "prisma": "^5.7.1",
+    "tsx": "^4.21.0"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.3.0",
+    "@prisma/client": "^5.7.1",
+    "dotenv": "^17.2.4",
+    "pg": "^8.18.0"
+  }
+}
