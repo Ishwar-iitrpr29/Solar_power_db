@@ -31,15 +31,6 @@ CREATE INDEX IF NOT EXISTS idx_inverter_telemetry_device_time
 CREATE INDEX IF NOT EXISTS idx_inverter_telemetry_plant_time 
   ON inverter_telemetry (plant_id, time DESC);
 
--- 3. Convert PLANT_POWER_TS to Hypertable
--- ============================================================================
--- Primary time column: 'time'
--- Partitioning: 1 week chunks
-SELECT create_hypertable(
-  'plant_power_ts',
-  by_range('time', INTERVAL '1 week'),
-  if_not_exists => TRUE
-);
 
 -- Create index for efficient lookups by plant
 CREATE INDEX IF NOT EXISTS idx_plant_power_ts_plant_time 
@@ -54,12 +45,7 @@ SELECT add_compression_policy(
   if_not_exists => TRUE
 );
 
--- PLANT_POWER_TS: Compress after 30 days
-SELECT add_compression_policy(
-  'plant_power_ts',
-  INTERVAL '30 days',
-  if_not_exists => TRUE
-);
+
 
 -- 5. Retention Policies (Keep data for 2 years)
 -- ============================================================================
@@ -70,12 +56,7 @@ SELECT add_retention_policy(
   if_not_exists => TRUE
 );
 
--- PLANT_POWER_TS: Keep for 2 years
-SELECT add_retention_policy(
-  'plant_power_ts',
-  INTERVAL '2 years',
-  if_not_exists => TRUE
-);
+
 
 -- 6. Continuous Aggregates for Real-time Power Summary (Optional but Recommended)
 -- ============================================================================
@@ -108,31 +89,7 @@ SELECT add_continuous_aggregate_policy(
   if_not_exists => TRUE
 );
 
--- Drop if exists (for re-runs)
-DROP MATERIALIZED VIEW IF NOT EXISTS mv_hourly_plant_power CASCADE;
 
--- Create: Hourly aggregated power per plant
-CREATE MATERIALIZED VIEW IF NOT EXISTS mv_hourly_plant_power
-WITH (timescaledb.continuous) AS
-SELECT
-  time_bucket('1 hour', time) AS hour,
-  plant_id,
-  AVG(power_w) AS avg_power_w,
-  MAX(power_w) AS max_power_w,
-  MIN(power_w) AS min_power_w,
-  COUNT(*) AS data_points
-FROM plant_power_ts
-GROUP BY hour, plant_id
-WITH NO DATA;
-
--- Create real-time aggregate for last hour
-SELECT add_continuous_aggregate_policy(
-  'mv_hourly_plant_power',
-  start_offset => INTERVAL '2 hours',
-  end_offset => INTERVAL '1 hour',
-  schedule_interval => INTERVAL '1 hour',
-  if_not_exists => TRUE
-);
 
 -- 7. Maintenance Jobs (TimescaleDB automatically manages these)
 -- ============================================================================

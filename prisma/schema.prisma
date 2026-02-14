@@ -1,60 +1,49 @@
 // Solar Power Database - Prisma Schema
 // TimescaleDB enabled for time-series data
-// Last Updated: 2026-02-09
+// Last Updated: 2026-02-11
 
 generator client {
   provider = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+generator py {
+  provider = "prisma-client-py"
+  interface = "asyncio"
 }
 
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  extensions = [timescaledb]
 }
 
 // ============================================================================
-// 1. USERS - User Accounts
+// 1. PLANTS - Solar Plant Information (Root Entity)
 // ============================================================================
-model USERS {
-  user_id    BigInt      @id @default(autoincrement())
-  username   String      @unique
-  email      String      @unique
-  role       String      @default("user") // e.g., "admin", "user", "viewer"
-  created_at DateTime    @default(now()) @db.Timestamp()
-  
-  // Relations
-  plants     PLANTS[]
-
-  @@index([email])
-  @@map("users")
-}
-
-// ============================================================================
-// 2. PLANTS - Solar Plant Information
-// ============================================================================
-model PLANTS {
-  plant_id                  BigInt        @id @default(autoincrement())
-  user_id                   BigInt
-  name                      String
-  country                   String?
-  address                   String?
-  city                      String?
+model Plant {
+  // Fields mapped from /v1/plant/list and /v1/plant/details
+  plant_id                  BigInt        @id // Provided by API (e.g., 216164)
+  user_id                   BigInt        // Stored for reference (e.g., 805630), no FK constraint
+  name                      String?       // "infinity gases"
+  country                   String?       // "India"
+  city                      String?       // "Nagothane"
+  address                   String?       // "G4VP+J48..." (from details)
   latitude                  Float?        @db.Real
   longitude                 Float?        @db.Real
-  timezone                  String        @default("UTC")
-  peak_power_kw             Float?        @db.Real
-  installed_dc_capacity_kw  Float?        @db.Real
-  installed_ac_capacity_kw  Float?        @db.Real
-  status                    Int           @default(1) // 0=inactive, 1=active
-  created_date              DateTime      @default(now()) @db.Date()
-
-  // Foreign Keys
-  user                USERS             @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+  timezone                  String?       // "GMT+5.5"
+  peak_power_kw             Float?        @db.Real // "peak_power"
+  status                    Int?          // 1=active, 4=?
+  created_date              DateTime?     @db.Date // "2021-10-21"
   
+  // Extra fields from details or internal use
+  last_update_time          DateTime      @default(now()) @db.Timestamptz()
+
   // Relations
-  devices             DEVICES[]
-  plant_summary       PLANT_SUMMARY[]
-  inverter_telemetry  INVERTER_TELEMETRY[]
-  plant_power_ts      PLANT_POWER_TS[]
+  devices             Device[]
+  plant_summary       PlantSummary[]
+  inverter_telemetry  InverterTelemetry[]
+  plant_power_ts      PlantPowerTs[]
 
   @@index([user_id])
   @@index([country])
@@ -63,38 +52,90 @@ model PLANTS {
 }
 
 // ============================================================================
-// 3. DEVICES - Physical Devices (Inverters, Dataloggers)
+// 2. DEVICES - Physical Devices (Inverters, Dataloggers)
 // ============================================================================
-model DEVICES {
+model Device {
+  // Fields mapped from /v1/device/list
+  // using device_id from API if available, else autoincrement ID
+  
   device_id          BigInt    @id @default(autoincrement())
   plant_id           BigInt
-  device_sn          String    @unique // Serial Number - unique identifier
-  datalogger_sn      String?   // Datalogger serial number
-  manufacturer       String?   // e.g., "Growatt"
-  model              String?
-  device_type        Int?      // 1=Inverter, 2=Datalogger, 3=Meter, etc.
-  nominal_power_w    Float?    @db.Real
-  status             Int       @default(1) // 0=inactive, 1=active
-  last_update_time   DateTime? @db.Timestamptz()
+  device_sn          String    @unique // LBLGE4201Y
+  datalogger_sn      String?   // XGD6E3G1PP
+  manufacturer       String?   // Growatt
+  model              String?   // S12B00D00T33P0FU01M03E8
+  status             Int?      // 2
+  last_update_time   DateTime? @db.Timestamptz() // 2025-01-29 20:54:34
 
   // Foreign Keys
-  plant               PLANTS              @relation(fields: [plant_id], references: [plant_id], onDelete: Cascade)
+  plant               Plant              @relation(fields: [plant_id], references: [plant_id], onDelete: Cascade)
   
   // Relations
-  inverter_specs      INVERTER_SPECS?
-  inverter_telemetry  INVERTER_TELEMETRY[]
+  inverter_specs      InverterSpecs?
+  inverter_telemetry  InverterTelemetry[]
 
   @@index([plant_id])
-  @@index([device_sn])
   @@index([datalogger_sn])
   @@index([status])
   @@map("devices")
 }
 
 // ============================================================================
-// 4. INVERTER_SPECS - Inverter Specifications & Firmware Info
+// 3. INVERTER_TELEMETRY - Real-time Inverter Telemetry Data (Time Series)
 // ============================================================================
-model INVERTER_SPECS {
+// ONLY THIS TABLE uses TimescaleDB
+// Mapped from /v1/device/inverter/last_new_data
+model InverterTelemetry {
+  time                DateTime  @db.Timestamptz() // "time": "2025-01-30 12:03:27"
+  device_sn           String    // "device_sn": "EGKDD68025"
+  plant_id            BigInt    // Manually correlated
+
+  // Power
+  power_w             Float?    @db.Real       // "pac": 41590.1
+  
+  // Energy
+  energy_today_kwh    Float?    @db.Real       // "eacToday": 444 (or powerToday)
+  energy_total_kwh    Float?    @db.Real       // "eacTotal": 72608.5 (or powerTotal)
+  
+  // Voltage (Phase-wise)
+  vacr                Float?    @db.Real       // "vacr": 254.69
+  vacs                Float?    @db.Real       // "vacs": 254
+  vact                Float?    @db.Real       // "vact": 254.4
+  
+  // Current (Phase-wise)
+  iacr                Float?    @db.Real       // "iacr": 54.79
+  iacs                Float?    @db.Real       // "iacs": 54.9
+  iact                Float?    @db.Real       // "iact": 55.1
+  
+  // Frequency & Temperature
+  frequency_hz        Float?    @db.Real       // "fac": 49.91
+  temperature_c       Float?    @db.Real       // "temperature": 53.5
+  ipm_temperature_c   Float?    @db.Real       // "ipmTemperature": 0
+  
+  // Other
+  power_factor        Float?    @db.Real       // "pf": 1
+  status              Int?                     // "status": 1
+
+  // Foreign Keys
+  // Note: TimescaleDB hypertables interact best with minimal FK constraints, 
+  // but Prisma requires them for relations. 
+  device              Device         @relation(fields: [device_sn], references: [device_sn], onDelete: Cascade)
+  plant               Plant          @relation(fields: [plant_id], references: [plant_id], onDelete: Cascade)
+
+  // Composite Primary Key for Hypertable
+  @@id([time, device_sn])
+  
+  // Indexes
+  @@index([device_sn, time(sort: Desc)])
+  @@index([plant_id, time(sort: Desc)])
+  
+  @@map("inverter_telemetry")
+}
+
+// ============================================================================
+// 4. INVERTER_SPECS - Static Specs
+// ============================================================================
+model InverterSpecs {
   device_sn                String    @id
   fw_version               String?
   communication_version    String?
@@ -103,105 +144,60 @@ model INVERTER_SPECS {
   created_at               DateTime  @default(now()) @db.Timestamptz()
 
   // Foreign Keys
-  device                   DEVICES   @relation(fields: [device_sn], references: [device_sn], onDelete: Cascade)
+  device                   Device   @relation(fields: [device_sn], references: [device_sn], onDelete: Cascade)
 
   @@map("inverter_specs")
 }
 
 // ============================================================================
-// 5. PLANT_SUMMARY - Daily/Monthly/Yearly Plant Energy Summary
+// 5. PLANT_SUMMARY - Aggregated Data (Static/Daily)
 // ============================================================================
-model PLANT_SUMMARY {
+model PlantSummary {
+  // Mapped from /v1/plant/data or /v1/plant/energy
   plant_id              BigInt
   summary_date          DateTime  @db.Date()
+  
   today_energy_kwh      Float?    @db.Real
   monthly_energy_kwh    Float?    @db.Real
   yearly_energy_kwh     Float?    @db.Real
   total_energy_kwh      Float?    @db.Real
   peak_power_kw         Float?    @db.Real
+  
   last_update_time      DateTime  @default(now()) @db.Timestamptz()
 
   // Foreign Keys
-  plant                 PLANTS    @relation(fields: [plant_id], references: [plant_id], onDelete: Cascade)
+  plant                 Plant    @relation(fields: [plant_id], references: [plant_id], onDelete: Cascade)
 
-  // Composite Primary Key
   @@id([plant_id, summary_date])
   @@index([summary_date])
   @@map("plant_summary")
 }
 
 // ============================================================================
-// 6. INVERTER_TELEMETRY - Real-time Inverter Telemetry Data (Time Series)
+// 6. PLANT_POWER_TS - Normal PostgreSQL Table (NOT TimescaleDB)
 // ============================================================================
-// IMPORTANT: This table is converted to a TimescaleDB hypertable on column 'time'
-// See: timescaledb-setup.sql
-// Indexes optimized for time-series queries
-model INVERTER_TELEMETRY {
-  time                DateTime  @db.Timestamptz()
-  device_sn           String
-  plant_id            BigInt
-  
-  // Power & Energy
-  power_w             Float?    @db.Real       // PAC from Growatt
-  energy_today_kwh    Float?    @db.Real       // eacToday / 1000
-  energy_total_kwh    Float?    @db.Real       // eacTotal / 1000
-  
-  // Voltage (phase-wise, NOT averaged)
-  vacr                Float?    @db.Real       // Phase R voltage
-  vacs                Float?    @db.Real       // Phase S voltage
-  vact                Float?    @db.Real       // Phase T voltage
-  
-  // Current (phase-wise, NOT averaged)
-  iacr                Float?    @db.Real       // Phase R current
-  iacs                Float?    @db.Real       // Phase S current
-  iact                Float?    @db.Real       // Phase T current
-  
-  // Frequency & Temperature
-  frequency_hz        Float?    @db.Real       // fac from Growatt
-  temperature_c       Float?    @db.Real       // temperature from Growatt
-  
-  // Status
-  status              Int?                      // Device status
-
-  // Foreign Keys
-  device              DEVICES         @relation(fields: [device_sn], references: [device_sn], onDelete: Cascade)
-  plant               PLANTS          @relation(fields: [plant_id], references: [plant_id], onDelete: Cascade)
-
-  // Composite Primary Key
-  @@id([time, device_sn])
-  @@index([device_sn, time(sort: Desc)])
-  @@index([plant_id, time(sort: Desc)])
-  @@map("inverter_telemetry")
-}
-
-// ============================================================================
-// 7. PLANT_POWER_TS - Aggregated Plant Power Time Series (Hypertable)
-// ============================================================================
-// IMPORTANT: This table is converted to a TimescaleDB hypertable on column 'time'
-// See: timescaledb-setup.sql
-// Stores aggregated power for all devices in a plant
-model PLANT_POWER_TS {
+// Used for graph data e.g. /v1/plant/power
+model PlantPowerTs {
   time       DateTime  @db.Timestamptz()
   plant_id   BigInt
   power_w    Float?    @db.Real
 
   // Foreign Keys
-  plant      PLANTS    @relation(fields: [plant_id], references: [plant_id], onDelete: Cascade)
+  plant      Plant    @relation(fields: [plant_id], references: [plant_id], onDelete: Cascade)
 
-  // Composite Primary Key
   @@id([time, plant_id])
   @@index([plant_id, time(sort: Desc)])
   @@map("plant_power_ts")
 }
 
 // ============================================================================
-// 8. FTP_RAW_FILES - Tracking for FTP File Uploads
+// 7. FTP_RAW_FILES - Legacy/Ignored
 // ============================================================================
-model FTP_RAW_FILES {
+model FtpRawFiles {
   id         BigInt    @id @default(autoincrement())
-  source     String    // e.g., "growatt_api", "ftp_upload"
+  source     String    // "growatt_api", "ftp_upload"
   file_path  String
-  checksum   String?   // SHA256 or MD5
+  checksum   String?
   received_at DateTime  @default(now()) @db.Timestamptz()
 
   @@index([source])
